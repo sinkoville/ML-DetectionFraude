@@ -1,0 +1,26 @@
+# Environnement Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Tests
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Données volumineuses et sensibles
+data/raw/
+data/processed/
+data/splits/
+
+# Fichiers système
+.DS_Store
+Thumbs.db
+*.log
+
+# Secrets
+.env
