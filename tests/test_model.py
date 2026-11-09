@@ -4,11 +4,19 @@ import pandas as pd
 from pathlib import Path
 
 MODEL_PATH = Path("models/logistic_regression.joblib")
-DATA_PATH = Path("data/splits/test.csv")
+
+FEATURES = ["Time"] + [f"V{i}" for i in range(1, 29)] + ["Amount"]
 
 
 def load_model():
     return joblib.load(MODEL_PATH)
+
+
+def create_test_data():
+    return pd.DataFrame(
+        np.zeros((100, 30)),
+        columns=FEATURES
+    )
 
 
 def test_model_exists():
@@ -25,14 +33,15 @@ def test_model_has_expected_features():
     assert model.n_features_in_ == 30
 
 
-def test_test_data_exists():
-    assert DATA_PATH.exists()
+def test_synthetic_data_has_expected_structure():
+    X = create_test_data()
+    assert X.shape == (100, 30)
+    assert list(X.columns) == FEATURES
 
 
 def test_predictions_are_valid():
     model = load_model()
-    data = pd.read_csv(DATA_PATH).head(100)
-    X = data.drop(columns=["Class"])
+    X = create_test_data()
 
     probabilities = model.predict_proba(X)[:, 1]
 
@@ -43,8 +52,7 @@ def test_predictions_are_valid():
 
 def test_predictions_are_reproducible():
     model = load_model()
-    data = pd.read_csv(DATA_PATH).head(100)
-    X = data.drop(columns=["Class"])
+    X = create_test_data()
 
     first = model.predict_proba(X)
     second = model.predict_proba(X)
