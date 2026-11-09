@@ -1,47 +1,66 @@
-import joblib
 import numpy as np
 import pandas as pd
+import joblib
 
-print("===== TESTS DE ROBUSTESSE =====")
 
-# Chargement du modèle
-model = joblib.load("models/logistic_regression.joblib")
+def check_robustness(model, X):
+    """Effectue les contrôles techniques de robustesse du modèle."""
 
-# Chargement d'un échantillon de test
-data = pd.read_csv("data/splits/test.csv")
-X = data.drop(columns=["Class"]).head(100)
+    if X.shape[1] != model.n_features_in_:
+        raise ValueError("Nombre de variables incorrect.")
 
-# Test 1 : structure des données
-assert X.shape[1] == model.n_features_in_
-print("[OK] Nombre de variables conforme")
+    if X.isnull().any().any():
+        raise ValueError("Les données contiennent des valeurs manquantes.")
 
-# Test 2 : absence de valeurs manquantes
-assert not X.isnull().any().any()
-print("[OK] Aucune valeur manquante")
+    if not np.isfinite(X.to_numpy()).all():
+        raise ValueError("Les données contiennent des valeurs infinies.")
 
-# Test 3 : absence de valeurs infinies
-assert np.isfinite(X.to_numpy()).all()
-print("[OK] Aucune valeur infinie")
+    probabilities = model.predict_proba(X)[:, 1]
 
-# Test 4 : validité des probabilités
-proba = model.predict_proba(X)[:, 1]
-assert np.isfinite(proba).all()
-assert ((proba >= 0) & (proba <= 1)).all()
-print("[OK] Probabilités comprises entre 0 et 1")
+    if not np.isfinite(probabilities).all():
+        raise ValueError("Les probabilités contiennent des valeurs invalides.")
 
-# Test 5 : reproductibilité des prédictions
-proba2 = model.predict_proba(X)[:, 1]
-assert np.allclose(proba, proba2)
-print("[OK] Prédictions reproductibles")
+    if not ((probabilities >= 0) & (probabilities <= 1)).all():
+        raise ValueError("Les probabilités sont hors de l'intervalle [0, 1].")
 
-# Test 6 : perturbation légère
-X_perturbe = X.copy()
-X_perturbe["Amount"] = X_perturbe["Amount"] * 1.01
+    repeated_probabilities = model.predict_proba(X)[:, 1]
 
-proba_perturbe = model.predict_proba(X_perturbe)[:, 1]
-assert np.isfinite(proba_perturbe).all()
-assert len(proba_perturbe) == len(proba)
+    if not np.allclose(probabilities, repeated_probabilities):
+        raise AssertionError("Les prédictions ne sont pas reproductibles.")
 
-print("[OK] Le modèle accepte des données légèrement perturbées")
+    if "Amount" in X.columns:
+        perturbed_X = X.copy()
+        perturbed_X["Amount"] *= 1.01
 
-print("\nTous les tests de robustesse technique sont réussis.")
+        perturbed_probabilities = model.predict_proba(perturbed_X)[:, 1]
+
+        if not np.isfinite(perturbed_probabilities).all():
+            raise ValueError("La perturbation produit des probabilités invalides.")
+
+    return {
+        "features_valid": True,
+        "missing_values_absent": True,
+        "infinite_values_absent": True,
+        "probabilities_valid": True,
+        "reproducible": True,
+        "perturbation_accepted": "Amount" in X.columns
+    }
+
+
+def main():
+    model = joblib.load("models/logistic_regression.joblib")
+    data = pd.read_csv("data/splits/test.csv")
+    X = data.drop(columns=["Class"]).head(100)
+
+    results = check_robustness(model, X)
+
+    print("===== TESTS DE ROBUSTESSE =====")
+
+    for name, result in results.items():
+        print(f"[OK] {name}: {result}")
+
+    print("\nTous les contrôles techniques sont réussis.")
+
+
+if __name__ == "__main__":
+    main()

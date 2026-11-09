@@ -14,67 +14,105 @@ from sklearn.metrics import (
     f1_score
 )
 
-# Chargement des données
-train = pd.read_csv("data/splits/train.csv")
-validation = pd.read_csv("data/splits/validation.csv")
 
-X_train = train.drop(columns=["Class"])
-y_train = train["Class"]
+def load_data(train_path, validation_path):
+    """Charge les données d'apprentissage et de validation."""
+    train = pd.read_csv(train_path)
+    validation = pd.read_csv(validation_path)
 
-X_val = validation.drop(columns=["Class"])
-y_val = validation["Class"]
+    X_train = train.drop(columns=["Class"])
+    y_train = train["Class"]
 
-# Définition des modèles
-models = {
-    "logistic_regression": Pipeline([
-        ("scaler", StandardScaler()),
-        ("model", LogisticRegression(
-            max_iter=2000,
+    X_val = validation.drop(columns=["Class"])
+    y_val = validation["Class"]
+
+    return X_train, y_train, X_val, y_val
+
+
+def build_models():
+    """Construit les modèles de classification."""
+    return {
+        "logistic_regression": Pipeline([
+            ("scaler", StandardScaler()),
+            ("model", LogisticRegression(
+                max_iter=2000,
+                class_weight="balanced",
+                random_state=42
+            ))
+        ]),
+
+        "decision_tree": DecisionTreeClassifier(
+            max_depth=6,
+            min_samples_leaf=10,
             class_weight="balanced",
             random_state=42
-        ))
-    ]),
+        )
+    }
 
-    "decision_tree": DecisionTreeClassifier(
-        max_depth=6,
-        min_samples_leaf=10,
-        class_weight="balanced",
-        random_state=42
-    )
-}
 
-# Création du dossier des modèles
-Path("models").mkdir(exist_ok=True)
-
-print("===== ENTRAÎNEMENT DES MODÈLES =====")
-
-for name, model in models.items():
-
-    print(f"\n===== {name.upper()} =====")
-
-    # Entraînement
-    model.fit(X_train, y_train)
-
-    # Prédictions sur validation
+def evaluate_model(model, X_val, y_val, threshold=0.5):
+    """Calcule les principales métriques de classification."""
     probabilities = model.predict_proba(X_val)[:, 1]
-    predictions = (probabilities >= 0.5).astype(int)
+    predictions = (probabilities >= threshold).astype(int)
 
-    # Évaluation
-    ap = average_precision_score(y_val, probabilities)
-    auc = roc_auc_score(y_val, probabilities)
-    precision = precision_score(y_val, predictions, zero_division=0)
-    recall = recall_score(y_val, predictions, zero_division=0)
-    f1 = f1_score(y_val, predictions, zero_division=0)
+    return {
+        "average_precision": average_precision_score(
+            y_val, probabilities
+        ),
+        "roc_auc": roc_auc_score(y_val, probabilities),
+        "precision": precision_score(
+            y_val, predictions, zero_division=0
+        ),
+        "recall": recall_score(
+            y_val, predictions, zero_division=0
+        ),
+        "f1": f1_score(
+            y_val, predictions, zero_division=0
+        )
+    }
 
-    print(f"Average Precision : {ap:.4f}")
-    print(f"ROC-AUC            : {auc:.4f}")
-    print(f"Precision          : {precision:.4f}")
-    print(f"Recall             : {recall:.4f}")
-    print(f"F1-score           : {f1:.4f}")
 
-    # Sauvegarde du modèle
-    joblib.dump(model, f"models/{name}.joblib")
+def train_models(X_train, y_train, X_val, y_val, output_dir="models"):
+    """Entraîne, évalue et sauvegarde les modèles."""
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
 
-    print(f"Modèle sauvegardé : models/{name}.joblib")
+    models = build_models()
+    results = {}
 
-print("\n===== ENTRAÎNEMENT TERMINÉ =====")
+    for name, model in models.items():
+        print(f"\n===== {name.upper()} =====")
+
+        model.fit(X_train, y_train)
+
+        metrics = evaluate_model(model, X_val, y_val)
+        results[name] = metrics
+
+        for metric_name, value in metrics.items():
+            print(f"{metric_name}: {value:.4f}")
+
+        model_path = output_path / f"{name}.joblib"
+        joblib.dump(model, model_path)
+
+        print(f"Modèle sauvegardé : {model_path}")
+
+    return results
+
+
+def main():
+    X_train, y_train, X_val, y_val = load_data(
+        "data/splits/train.csv",
+        "data/splits/validation.csv"
+    )
+
+    print("===== ENTRAÎNEMENT DES MODÈLES =====")
+
+    train_models(
+        X_train, y_train, X_val, y_val
+    )
+
+    print("\n===== ENTRAÎNEMENT TERMINÉ =====")
+
+
+if __name__ == "__main__":
+    main()
